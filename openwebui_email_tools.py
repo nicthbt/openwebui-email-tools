@@ -4,8 +4,8 @@ author: Nicolas THIBAUT
 git_url: https://github.com/nicthbt/openwebui-email-tools
 description: Search on mail server for information and fetch specific message content.
 license: AGPL-3.0-only
-version: 1.7.1
-required_open_webui_version: 0.10.2
+version: 1.7.2
+required_open_webui_version: 0.13.5
 requirements: imapclient
 """
 
@@ -310,10 +310,10 @@ class OpenTerminalClient:
         if chat_id is not None:
             self.http.headers.update({"X-Session-Id": chat_id})
 
-        # Extract terminal ID
-        terminal_id = __metadata__.get("terminal_id", None)
-        if terminal_id is None:
-            raise OpenTerminalException("No terminal set for this chat")
+        # Extract machine ID
+        machine_id = __metadata__.get("machine_id", None)
+        if machine_id is None:
+            raise OpenTerminalException("No machine set for this chat")
 
         # Extract internal server
         host, port = __request__.scope.get("server", None) or (None, None)
@@ -324,18 +324,18 @@ class OpenTerminalClient:
         self.server = f"http://{host}:{port}"
         self.api = {
             "CWD": __request__.app.url_path_for(
-                "proxy_terminal",
-                server_id=terminal_id,
+                "proxy_machine",
+                server_id=machine_id,
                 path="files/cwd",
             ).make_absolute_url(base_url=self.server),
             "UPLOAD": __request__.app.url_path_for(
-                "proxy_terminal",
-                server_id=terminal_id,
+                "proxy_machine",
+                server_id=machine_id,
                 path="files/upload",
             ).make_absolute_url(base_url=self.server),
             "VIEW": __request__.app.url_path_for(
-                "proxy_terminal",
-                server_id=terminal_id,
+                "proxy_machine",
+                server_id=machine_id,
                 path="files/view",
             ).make_absolute_url(base_url=self.server),
         }
@@ -433,9 +433,16 @@ class CustomTool:
             ".ods": "application/vnd.oasis.opendocument.spreadsheet",
             ".odp": "application/vnd.oasis.opendocument.presentation",
         }
+        calendar = {
+            ".ics": "text/calendar",
+            ".ifb": "text/calendar",
+            ".vcs": "text/calendar",
+        }
         for extension, mimetype in msoffice.items():
             mimetypes.add_type(mimetype, extension)
         for extension, mimetype in libreoffice.items():
+            mimetypes.add_type(mimetype, extension)
+        for extension, mimetype in calendar.items():
             mimetypes.add_type(mimetype, extension)
 
     def _is_media(
