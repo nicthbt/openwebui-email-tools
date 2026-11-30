@@ -57,6 +57,23 @@ The output contains for each result:
 - Source path
 - Text snippets
 
+### 📥 `fetch_email_messages`
+
+Retrieves specific messages from the mail server and uses Open WebUI's file upload system to generate download links.
+
+Input parameters:
+
+| Parameter | Description |
+|---|---|
+| `messages` | List of messages. |
+
+The output contains for each result:
+
+- Open WebUI file ID or Open Terminal path
+- Filename
+- Size in bytes
+- Content type
+
 ### ✍️ `draft_email_message`
 
 Creates a draft email by composing a new message or by replying to an existing message.
