@@ -4,7 +4,7 @@ author: Nicolas THIBAUT
 git_url: https://github.com/nicthbt/openwebui-email-tools
 description: Search on mail server for information and fetch specific message content.
 license: AGPL-3.0-only
-version: 1.7.2
+version: 1.8.0
 required_open_webui_version: 0.13.5
 requirements: imapclient
 """
@@ -1293,6 +1293,25 @@ class Tools:
             return keyword
         return "(ALL)"
 
+    def _parse_path(self, path: str) -> tuple:
+        # Extract mailbox, message ID and filename from a message path
+        match = re.search(r"^/(.+)/(<[^>]+>)/(.*)$", path)
+
+        if match is None:
+            raise ValueError(f"Invalid message path '{path}'")
+
+        mailbox, message_id, filename = (
+            match.group(1),
+            match.group(2),
+            match.group(3),
+        )
+        mimetype, encoding = mimetypes.guess_type(filename)
+
+        if mimetype is None or not mimetype.startswith("message/"):
+            raise TypeError(f"Invalid mimetype '{mimetype}' for '{path}'")
+
+        return mailbox, message_id, filename, mimetype
+
     @with_context
     async def search_email_messages(
         self,
@@ -1365,17 +1384,7 @@ class Tools:
         collections = []
 
         for path in messages:
-            # Extract mailbox, message ID and filename
-            match = re.search(r"^/(.+)/(<[^>]+>)/(.*)$", path)
-            mailbox, message_id, filename = (
-                match.group(1),
-                match.group(2),
-                match.group(3),
-            )
-            mimetype, encoding = mimetypes.guess_type(filename)
-
-            if not mimetype.startswith("message/"):
-                raise TypeError(f"Invalid mimetype '{mimetype}' for '{path}'")
+            mailbox, message_id, filename, mimetype = self._parse_path(path)
 
             log.info(f"Downloading '{path}'")
             content = await asyncio.to_thread(
@@ -1403,6 +1412,92 @@ class Tools:
         )
 
         await self._emit_sources(
+            __event_emitter__,
+            results,
+        )
+
+        await self._emit_status(
+            __event_emitter__,
+            f"{len(results)} results found.",
+            done=True,
+        )
+
+        return json.dumps(results, ensure_ascii=False)
+
+    @with_context
+    async def fetch_email_messages(
+        self,
+        messages: list,
+        __request__: Request = None,
+        __user__: dict = None,
+        __metadata__: dict = None,
+        __event_emitter__: callable = None,
+        __event_call__: callable = None,
+    ) -> str:
+        """
+        Fetch specific messages from mail server and attach them to the conversation.
+        Best for downloading raw messages as EML files and processing them as input for other tools.
+
+        :param messages: A list of path for messages to fetch
+        :return: JSON with results containing file ID or filesystem path, filename, size in bytes and content type for each message
+        """
+        session, browse_handler, read_handler, *_ = self.context.get()
+
+        await self._emit_status(
+            __event_emitter__,
+            f"Fetching {len(messages)} messages...",
+            done=False,
+        )
+
+        # Init Open Terminal client
+        terminal = None
+        try:
+            terminal = OpenTerminalClient(__request__, __metadata__)
+        except OpenTerminalException as e:
+            log.warning(e)
+
+        results = []
+
+        for path in messages:
+            mailbox, message_id, filename, mimetype = self._parse_path(path)
+
+            log.info(f"Downloading '{path}'")
+            content = await asyncio.to_thread(
+                read_handler, session, mailbox, message_id
+            )
+
+            if terminal is not None:
+                # Upload file to Open Terminal
+                result = await asyncio.to_thread(
+                    terminal.upload_file,
+                    filename,
+                    mimetype,
+                    content,
+                )
+                results.append(result)
+            else:
+                # Upload file but do not process content
+                file_id, file_collection = await self._upload_file(
+                    path,
+                    filename,
+                    mimetype,
+                    content,
+                    process=False,
+                    __user__=__user__,
+                    __request__=__request__,
+                )
+                result = {
+                    "id": file_id,
+                    "name": filename,
+                    "size": len(content),
+                    "content_type": mimetype,
+                }
+                results.append(result)
+
+                # Add files to chat metadata for Pyodide
+                __metadata__["files"].append(result)
+
+        await self._emit_files(
             __event_emitter__,
             results,
         )
@@ -1460,17 +1555,7 @@ class Tools:
         if reply_to is not None:
             path = reply_to
 
-            # Extract mailbox, message ID and filename
-            match = re.search(r"^/(.+)/(<[^>]+>)/(.*)$", path)
-            mailbox, message_id, filename = (
-                match.group(1),
-                match.group(2),
-                match.group(3),
-            )
-            mimetype, encoding = mimetypes.guess_type(filename)
-
-            if mimetype is None or not mimetype.startswith("message/"):
-                raise TypeError(f"Invalid mimetype '{mimetype}' for '{path}'")
+            mailbox, message_id, filename, mimetype = self._parse_path(path)
 
             log.info(f"Downloading '{path}'")
             content = await asyncio.to_thread(
