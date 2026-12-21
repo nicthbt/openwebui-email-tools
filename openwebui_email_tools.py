@@ -4,7 +4,7 @@ author: Nicolas THIBAUT
 git_url: https://github.com/nicthbt/openwebui-email-tools
 description: Search on mail server for information and fetch specific message content.
 license: AGPL-3.0-only
-version: 1.8.0
+version: 1.8.1
 required_open_webui_version: 0.13.5
 requirements: imapclient
 """
@@ -299,6 +299,16 @@ class OpenTerminalClient:
     def __init__(self, __request__, __metadata__):
         self.http = requests.Session()
         self.http.cookies.update(__request__.cookies)
+
+        # Forward origin
+        origin = __request__.headers.get("Origin", None)
+        if origin is not None:
+            self.http.headers.update(
+                {
+                    "Origin": origin,
+                    "Sec-Fetch-Site": "same-origin",
+                }
+            )
 
         # Forward auth header
         authorization = __request__.headers.get("Authorization", None)
