@@ -188,8 +188,9 @@ class MailClient:
             headers.update(
                 {
                     "From": [
-                        str(make_header(decode_header(address)))
-                        for address in map(str, envelope.from_)
+                        str(make_header(decode_header(str(address))))
+                        for address in envelope.from_
+                        if address.mailbox is not None and address.host is not None
                     ],
                 }
             )
@@ -197,8 +198,9 @@ class MailClient:
             headers.update(
                 {
                     "To": [
-                        str(make_header(decode_header(address)))
-                        for address in map(str, envelope.to)
+                        str(make_header(decode_header(str(address))))
+                        for address in envelope.to
+                        if address.mailbox is not None and address.host is not None
                     ],
                 }
             )
@@ -206,8 +208,9 @@ class MailClient:
             headers.update(
                 {
                     "Cc": [
-                        str(make_header(decode_header(address)))
-                        for address in map(str, envelope.cc)
+                        str(make_header(decode_header(str(address))))
+                        for address in envelope.cc
+                        if address.mailbox is not None and address.host is not None
                     ],
                 }
             )
